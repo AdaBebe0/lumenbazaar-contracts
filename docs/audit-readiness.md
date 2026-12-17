@@ -157,3 +157,8 @@ node scripts/testnet/verify-testnet.mjs
 ```
 
 Mainnet deployment is intentionally not scripted as an automatic path in this review package.
+
+
+## Simulation-to-Submission Resource Variance Policy (#340)
+
+`artifacts/resource-usage/variance-thresholds.v1.json` and `scripts/lib/resource-variance.mjs` enforce integer basis-point variance budgets across `cpu`, `memory`, `reads`, `writes`, and `fee` for `create_session`, `settle`, `cancel`, and `recover_expired`. Missing observed metrics fail closed (`MissingObservedEvidenceError`) rather than passing as zero variance.
