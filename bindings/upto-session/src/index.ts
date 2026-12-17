@@ -775,3 +775,6 @@ export * from "./sessionId.js";
 export * from "./transactionEvidence.js";
 export * from "./simulation.js";
 export * from "./clientValidation.js";
+export * from "./versionNegotiation.js";
+export * from "./addressCanonicalization.js";
+export * from "./integerBounds.js";

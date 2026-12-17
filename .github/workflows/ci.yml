@@ -225,6 +225,10 @@ jobs:
           npm --prefix bindings/upto-session run build
           npm --prefix bindings/upto-session pack --dry-run
           node scripts/test-binding-client-validation.mjs
+          node scripts/test-version-negotiation.mjs
+          node scripts/test-address-canonicalization.mjs
+          node scripts/test-bigint-boundaries.mjs
+          node scripts/test-tx-assembly-snapshots.mjs
           node scripts/smoke-upto-session-bindings.mjs
           node --test scripts/test-contract-errors.mjs
           node --test scripts/test-transaction-evidence.mjs
