@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertErrorMapMatchesFixture } from "./lib/contract-error-map.mjs";
 import { generateBindingApiReference, loadBindingApiInputs } from "./lib/binding-api-reference.mjs";
+import { applyBindingPackageManifest } from "./lib/binding-export-matrix.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const skipBuild = process.argv.includes("--skip-build");
@@ -75,6 +76,11 @@ copyFileSync(
   join(outputDir, "src", "clientValidation.ts"),
 );
 
+copyFileSync(
+  join(repoRoot, "scripts", "templates", "exportMatrix.ts"),
+  join(outputDir, "src", "exportMatrix.ts"),
+);
+
 const bindingPath = join(outputDir, "src", "index.ts");
 const binding = readFileSync(bindingPath, "utf8");
 const contractSpecPattern = /new ContractSpec\(\[\s*([\s\S]*?)\s*\]\)/;
@@ -121,6 +127,10 @@ const clientValidationExport = 'export * from "./clientValidation.js";';
 if (!canonicalBinding.includes(clientValidationExport)) {
   canonicalBinding = `${canonicalBinding.trimEnd()}\n${clientValidationExport}\n`;
 }
+const exportMatrixExport = 'export * from "./exportMatrix.js";';
+if (!canonicalBinding.includes(exportMatrixExport)) {
+  canonicalBinding = `${canonicalBinding.trimEnd()}\n${exportMatrixExport}\n`;
+}
 writeFileSync(bindingPath, canonicalBinding, "utf8");
 
 // The CLI rewrites README.md with generic boilerplate; replace it with the
@@ -135,10 +145,11 @@ writeFileSync(
 
 const packagePath = join(outputDir, "package.json");
 const packageJson = JSON.parse(readFileSync(packagePath, "utf8"));
-packageJson.version = "3.0.0";
-packageJson.dependencies["@stellar/stellar-sdk"] = "17.2.1";
-packageJson.scripts.prepack = "node ../../scripts/generate-binding-attestation.mjs && node ../../scripts/verify-binding-attestation.mjs";
-writeFileSync(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`, "utf8");
+writeFileSync(
+  packagePath,
+  `${JSON.stringify(applyBindingPackageManifest(packageJson), null, 2)}\n`,
+  "utf8",
+);
 
 if (packageLock !== null) {
   writeFileSync(packageLockPath, packageLock, "utf8");

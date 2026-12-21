@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { bindingEntryPointDocs } from "./binding-export-matrix.mjs";
 import { join } from "node:path";
 
 /**
@@ -813,6 +814,7 @@ export function generateBindingApiReference({
   lines.push("| `decodeContractError(error)` | `src/contractErrors.ts` | Decodes thrown, simulated, or RPC failures into `contract`, `unknown_contract`, `malformed_contract`, `host`, or `other`. |");
   lines.push("| `isContractError(error, name)` | `src/contractErrors.ts` | Type-safe predicate matching a known `ContractErrorName`. |");
   lines.push("");
+  lines.push(...bindingEntryPointDocs());
   lines.push(evidenceReadme.trimEnd());
   lines.push("");
 
