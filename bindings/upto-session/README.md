@@ -188,6 +188,19 @@ All contract failures use stable numeric `u32` error codes (`1..=60`). Use `deco
 | 59 | `SequenceExhausted` | v3 addition | Sequence Exhaustion & Idempotency Protection |
 | 60 | `IdempotencyConflict` | v3 addition | Sequence Exhaustion & Idempotency Protection |
 
+## Event, status and license helpers
+
+| Export | Source Module | Purpose |
+| --- | --- | --- |
+| `decodeContractEvent(event, expected)` | `src/contractEvents.ts` | Identifies an RPC event by topic and `event_version`; throws `EventDecodeError` (`unsupported_network`, `wrong_network`, `wrong_contract`, `failed_call`, `malformed`, `unknown_event`, `unsupported_version`). |
+| `CONTRACT_EVENTS` / `contractEventName(topic)` | `src/contractEvents.ts` | Stable event discriminant table and topic lookup. |
+| `decodeSessionStatus(status)` / `matchSessionStatus(status, handlers)` | `src/sessionStatus.ts` | Exhaustive `SessionStatus` decoding; throws `SessionStatusDecodeError` (`malformed`, `unknown_status`). |
+| `hasBindingSourceLicense(source)` / `assertBindingSourceLicense(source)` | `src/sourceLicense.ts` | Checks the SPDX header stamped on generated sources; `scripts/check-binding-license.mjs` enforces it in CI. |
+
+`decodeContractEvent` checks topics and `event_version` only, not the other
+data fields. It rejects pubnet. Status values carry no network identity, so
+bind the client with `createValidatedClient` before reading them.
+
 ## Simulation without signing
 
 `simulateContractCall(() => contract.create_session(args))` returns a typed

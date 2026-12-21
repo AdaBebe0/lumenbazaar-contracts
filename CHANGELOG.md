@@ -4,6 +4,18 @@
 
 ### Added
 
+- Add `set_decimals` to the utility-only `test-token` and its decimal variants; it always rejects the request.
+  Compatibility: additive test-only method; production contracts and balances are unaffected.
+  Migration: none.
+
+- Add event discriminant helpers (`decodeContractEvent`, `CONTRACT_EVENTS`) and an exhaustive `SessionStatus` decoder to the `upto-session` binding.
+  Compatibility: additive TypeScript exports; the contract interface is unchanged.
+  Migration: none.
+
+- Stamp generated `upto-session` binding sources with the workspace SPDX license and check it in CI.
+  Compatibility: adds a header comment, a `license` package field and `sourceLicense` exports.
+  Migration: none.
+
 - Add read-only deployment account and network preflight command (`scripts/testnet/preflight-testnet.mjs`) reporting configuration, network, funding, and artifact readiness before build or deployment.
   Compatibility: additive deployment tooling; deployed contracts unchanged.
   Migration: none.

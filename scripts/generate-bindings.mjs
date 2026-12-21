@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertErrorMapMatchesFixture } from "./lib/contract-error-map.mjs";
 import { generateBindingApiReference, loadBindingApiInputs } from "./lib/binding-api-reference.mjs";
+import { readWorkspaceLicense, stampBindingSources } from "./lib/binding-license.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const skipBuild = process.argv.includes("--skip-build");
@@ -74,6 +75,9 @@ copyFileSync(
   join(repoRoot, "scripts", "templates", "clientValidation.ts"),
   join(outputDir, "src", "clientValidation.ts"),
 );
+for (const template of ["contractEvents.ts", "sessionStatus.ts", "sourceLicense.ts"]) {
+  copyFileSync(join(repoRoot, "scripts", "templates", template), join(outputDir, "src", template));
+}
 
 const bindingPath = join(outputDir, "src", "index.ts");
 const binding = readFileSync(bindingPath, "utf8");
@@ -121,7 +125,16 @@ const clientValidationExport = 'export * from "./clientValidation.js";';
 if (!canonicalBinding.includes(clientValidationExport)) {
   canonicalBinding = `${canonicalBinding.trimEnd()}\n${clientValidationExport}\n`;
 }
+for (const moduleName of ["contractEvents", "sessionStatus", "sourceLicense"]) {
+  const moduleExport = `export * from "./${moduleName}.js";`;
+  if (!canonicalBinding.includes(moduleExport)) {
+    canonicalBinding = `${canonicalBinding.trimEnd()}\n${moduleExport}\n`;
+  }
+}
 writeFileSync(bindingPath, canonicalBinding, "utf8");
+
+const license = readWorkspaceLicense(repoRoot);
+stampBindingSources(outputDir, license);
 
 // The CLI rewrites README.md with generic boilerplate; replace it with the
 // deterministic LumenBazaar API reference generated from the frozen spec and
@@ -136,6 +149,7 @@ writeFileSync(
 const packagePath = join(outputDir, "package.json");
 const packageJson = JSON.parse(readFileSync(packagePath, "utf8"));
 packageJson.version = "3.0.0";
+packageJson.license = license;
 packageJson.dependencies["@stellar/stellar-sdk"] = "17.2.1";
 packageJson.scripts.prepack = "node ../../scripts/generate-binding-attestation.mjs && node ../../scripts/verify-binding-attestation.mjs";
 writeFileSync(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`, "utf8");
