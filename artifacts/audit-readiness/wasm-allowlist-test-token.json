@@ -54,6 +54,11 @@
       "module": "v",
       "name": "g",
       "kind": "function"
+    },
+    {
+      "module": "x",
+      "name": "1",
+      "kind": "function"
     }
   ],
   "exports": [
