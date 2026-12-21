@@ -79,7 +79,6 @@ export function bindingPackageExports() {
 export function applyBindingPackageManifest(packageJson) {
   return {
     ...packageJson,
-    version: "3.0.0",
     exports: bindingPackageExports(),
     main: "./dist/cjs/index.js",
     // Only the root entry has an import-time side effect (the window.Buffer shim).

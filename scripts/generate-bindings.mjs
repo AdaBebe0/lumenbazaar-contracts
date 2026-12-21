@@ -145,6 +145,7 @@ writeFileSync(
 
 const packagePath = join(outputDir, "package.json");
 const packageJson = JSON.parse(readFileSync(packagePath, "utf8"));
+packageJson.version = "3.0.0";
 writeFileSync(
   packagePath,
   `${JSON.stringify(applyBindingPackageManifest(packageJson), null, 2)}\n`,
