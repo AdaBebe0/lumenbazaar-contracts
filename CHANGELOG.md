@@ -4,6 +4,17 @@
 
 ### Added
 
+- Publish a SEP-41 `transfer` event from successful `test-token` transfers and add seeded
+  supply conservation tests (#409, #410).
+  Compatibility: utility token only; method signatures, errors and storage are unchanged, and
+  the contract spec gains the `Transfer` event.
+  Migration: none; redeploy a local or testnet `test-token` to receive events.
+
+- Add bounded RPC cursor pagination (`paginateRpc`, `collectRpcPages`) and `parseRetryAfter`
+  helpers to the `upto-session` TypeScript binding (#420, #421).
+  Compatibility: additive binding exports; the public contract interface is unchanged.
+  Migration: none.
+
 - Add read-only deployment account and network preflight command (`scripts/testnet/preflight-testnet.mjs`) reporting configuration, network, funding, and artifact readiness before build or deployment.
   Compatibility: additive deployment tooling; deployed contracts unchanged.
   Migration: none.
