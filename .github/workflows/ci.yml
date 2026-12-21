@@ -228,6 +228,7 @@ jobs:
           node scripts/smoke-upto-session-bindings.mjs
           node --test scripts/test-contract-errors.mjs
           node --test scripts/test-transaction-evidence.mjs
+          node --test scripts/test-binding-rpc-helpers.mjs
 
       - name: Check usage receipt commitments
         run: node scripts/check-usage-receipt-fixtures.mjs

@@ -75,6 +75,10 @@ copyFileSync(
   join(outputDir, "src", "clientValidation.ts"),
 );
 
+for (const helper of ["rpcPagination.ts", "retryAfter.ts"]) {
+  copyFileSync(join(repoRoot, "scripts", "templates", helper), join(outputDir, "src", helper));
+}
+
 const bindingPath = join(outputDir, "src", "index.ts");
 const binding = readFileSync(bindingPath, "utf8");
 const contractSpecPattern = /new ContractSpec\(\[\s*([\s\S]*?)\s*\]\)/;
@@ -120,6 +124,14 @@ if (!canonicalBinding.includes(simulationExport)) {
 const clientValidationExport = 'export * from "./clientValidation.js";';
 if (!canonicalBinding.includes(clientValidationExport)) {
   canonicalBinding = `${canonicalBinding.trimEnd()}\n${clientValidationExport}\n`;
+}
+for (const helperExport of [
+  'export * from "./rpcPagination.js";',
+  'export * from "./retryAfter.js";',
+]) {
+  if (!canonicalBinding.includes(helperExport)) {
+    canonicalBinding = `${canonicalBinding.trimEnd()}\n${helperExport}\n`;
+  }
 }
 writeFileSync(bindingPath, canonicalBinding, "utf8");
 
