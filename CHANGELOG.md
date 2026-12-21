@@ -4,6 +4,22 @@
 
 ### Added
 
+- Add binding subpath entry points (`upto-session/errors`, `/session-id`, `/usage-receipt`, `/simulation`, `/transaction-evidence`, `/client-validation`, `/export-matrix`) with `BINDING_EXPORT_MATRIX` and `resolveBindingEntryPoint`, checked by a browser and Node tree-shaking import smoke test.
+  Compatibility: additive; the root import and contract interface are unchanged.
+  Migration: none.
+
+- Add CommonJS builds and per-format type declarations for every binding entry point.
+  Compatibility: `require("upto-session")` now loads a CommonJS build instead of the ES module; `instanceof` checks do not cross the two formats.
+  Migration: use one module format per process.
+
+- Add read-only deployment manifest expiry validation (`scripts/testnet/check-manifest-expiry.mjs`) and an optional `expiresAt` manifest field; initialize and verify refuse a manifest whose declared `expiresAt` has passed.
+  Compatibility: manifests without `expiresAt` behave as before; deployed contracts unchanged.
+  Migration: none.
+
+- Add a read-only deployment manifest signer role matrix (`scripts/testnet/signer-role-matrix.mjs`) that checks operation signers against network receipts.
+  Compatibility: additive deployment tooling; deployed contracts unchanged.
+  Migration: none.
+
 - Add read-only deployment account and network preflight command (`scripts/testnet/preflight-testnet.mjs`) reporting configuration, network, funding, and artifact readiness before build or deployment.
   Compatibility: additive deployment tooling; deployed contracts unchanged.
   Migration: none.

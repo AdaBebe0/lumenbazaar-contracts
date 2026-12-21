@@ -182,3 +182,15 @@ Native estimates are deterministic for the pinned SDK but they are **not** a dep
 they measure local host execution, not RPC simulation or live ledger rent on the target network.
 Use them for regression tracking, and run RPC simulation before production fee budgeting. The
 scheduled native/RPC differential in `docs/native-rpc-differential.md` is the complementary check.
+
+## Manifest checks before release
+
+Before citing a deployment manifest as release evidence, run both read-only
+checks and keep their JSON output with the evidence:
+
+```bash
+node scripts/testnet/check-manifest-expiry.mjs --manifest <manifest> --as-of <release time>
+node scripts/testnet/signer-role-matrix.mjs --manifest <manifest>
+```
+
+See [deployments/README.md](../deployments/README.md) for reasons and exit codes.
