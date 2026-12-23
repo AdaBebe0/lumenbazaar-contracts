@@ -183,6 +183,10 @@ they measure local host execution, not RPC simulation or live ledger rent on the
 Use them for regression tracking, and run RPC simulation before production fee budgeting. The
 scheduled native/RPC differential in `docs/native-rpc-differential.md` is the complementary check.
 
+## Soroban RPC Protocol Compatibility Matrix (#342)
+
+`scripts/lib/rpc-compatibility.mjs` defines the supported Soroban RPC protocol matrix (`21.x`, `22.x`, `23.x`), distinguishing required methods (`getHealth`, `getLatestLedger`, `simulateTransaction`, `sendTransaction`, `getTransaction`, `getLedgerEntries`, `getEvents`) from optional methods (`getVersionInfo`, `getFeeStats`, `getTransactions`). Deployment mutations fail closed when any required method is missing, while bounded unknown fields in newer responses are ignored safely.
+
 ## Content-Addressed Release Artifact Index
 
 `node scripts/generate-release-index.mjs` writes a deterministic, digest-addressed
