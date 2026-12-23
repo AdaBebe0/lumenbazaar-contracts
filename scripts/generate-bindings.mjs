@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertErrorMapMatchesFixture } from "./lib/contract-error-map.mjs";
 import { generateBindingApiReference, loadBindingApiInputs } from "./lib/binding-api-reference.mjs";
+import { applyBindingPackageManifest } from "./lib/binding-export-matrix.mjs";
 import {
   computeSpecSemanticHash,
   renderSpecSemanticHashModule,
@@ -104,6 +105,11 @@ for (const helperFile of [
   );
 }
 
+copyFileSync(
+  join(repoRoot, "scripts", "templates", "exportMatrix.ts"),
+  join(outputDir, "src", "exportMatrix.ts"),
+);
+
 const bindingPath = join(outputDir, "src", "index.ts");
 const binding = readFileSync(bindingPath, "utf8");
 const contractSpecPattern = /new ContractSpec\(\[\s*([\s\S]*?)\s*\]\)/;
@@ -150,6 +156,10 @@ const clientValidationExport = 'export * from "./clientValidation.js";';
 if (!canonicalBinding.includes(clientValidationExport)) {
   canonicalBinding = `${canonicalBinding.trimEnd()}\n${clientValidationExport}\n`;
 }
+const exportMatrixExport = 'export * from "./exportMatrix.js";';
+if (!canonicalBinding.includes(exportMatrixExport)) {
+  canonicalBinding = `${canonicalBinding.trimEnd()}\n${exportMatrixExport}\n`;
+}
 for (const helperExport of [
   'export * from "./versionNegotiation.js";',
   'export * from "./addressCanonicalization.js";',
@@ -189,7 +199,11 @@ packageJson.lumenbazaar = {
   ...(packageJson.lumenbazaar ?? {}),
   specSemanticHash,
 };
-writeFileSync(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`, "utf8");
+writeFileSync(
+  packagePath,
+  `${JSON.stringify(applyBindingPackageManifest(packageJson), null, 2)}\n`,
+  "utf8",
+);
 
 verifyBindingSemanticHash({
   specPath,

@@ -206,6 +206,28 @@ manifest SHA-256 and an explicit stable `networkId`.
 
 As long as your editor is configured to show JavaScript/TypeScript documentation, you can pause your typing at that `|` to get a list of all exports and inline-documentation for each. It exports a separate [async](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function) function for each method in the smart contract, with documentation for each generated from the comments the contract's author included in the original source code.
 
+## Entry Points (ESM and CommonJS)
+
+Every entry point below resolves under both `import` and `require`, with its own type declarations. Entry points marked SDK-free never pull `@stellar/stellar-sdk` into a consumer bundle.
+
+| Import path | SDK-free | Guaranteed exports |
+| --- | --- | --- |
+| `upto-session` | no | `Client`, `ContractError`, `deriveSessionId`, `createValidatedClient` |
+| `upto-session/errors` | yes | `CONTRACT_ERROR_CODES`, `decodeContractError`, `isContractError` |
+| `upto-session/session-id` | no | `deriveSessionId`, `deriveSessionIdPreimage`, `validateSessionIdInput` |
+| `upto-session/usage-receipt` | no | `canonicalizeUsageReceipt`, `hashUsageReceipt`, `parseCanonicalUsageReceipt` |
+| `upto-session/simulation` | yes | `simulateContractCall` |
+| `upto-session/transaction-evidence` | no | `submitWithEvidence`, `assertConfirmedEvidence`, `resolveEvidenceNetwork` |
+| `upto-session/client-validation` | no | `createValidatedClient`, `validateClientIdentity` |
+| `upto-session/export-matrix` | yes | `BINDING_EXPORT_MATRIX`, `resolveBindingEntryPoint` |
+
+Failure behavior:
+
+- Importing any other subpath fails at resolution with `ERR_PACKAGE_PATH_NOT_EXPORTED`; `resolveBindingEntryPoint` throws for it.
+- `createValidatedClient` throws before a client exists (and before any RPC call) when the contract ID, network passphrase or manifest hash is malformed or does not match the deployment.
+- ESM and CommonJS builds are separate module instances. Do not mix them in one process if you rely on `instanceof` (for example `EvidenceError`).
+- For a small bundle, import from a subpath. The root entry re-exports the whole Stellar SDK and installs a `window.Buffer` shim.
+
 <!-- lumenbazaar:transaction-evidence (appended by scripts/generate-bindings.mjs; edit scripts/templates/README.transactionEvidence.md) -->
 
 # Transaction evidence helpers

@@ -4,11 +4,11 @@
   "files": [
     {
       "path": "contracts/upto-session/src/lib.rs",
-      "sha256": "ac0fc04d5c7ad0fbf6d55b2d5cf3be2d1ecea9b320dce173d43ce49d7d5cfcd9"
+      "sha256": "982adcd5412f09747e0b49c696d27e5df6b5affd6b10c2a37c1b119ad9805f84"
     },
     {
       "path": "contracts/upto-session/src/types.rs",
-      "sha256": "45c5151b167fbf84a17204bc02d4107448a7411937a8e1a72fbc1d0204a829d5"
+      "sha256": "8ea7bb10324876def04e6f95a71d0b865453f638a8f94890088002d36dedc421"
     },
     {
       "path": "contracts/upto-session/src/errors.rs",
@@ -24,11 +24,11 @@
     },
     {
       "path": "bindings/upto-session/src/index.ts",
-      "sha256": "d2304b5a0f7cd13854f4d93bb03bfd2d0beab47c6f4cb2ca7ab6e8c6ff99499d"
+      "sha256": "ce85bcd871043e0f4eb47a3e814c125aea823484e6e4188194ffe678f249ba6e"
     },
     {
       "path": "bindings/upto-session/package.json",
-      "sha256": "60102be0e0d160187ca748837d4a9dea8656e5874b7f2332d950dbf88ee7e353"
+      "sha256": "e908dd041fbf650b26e42e1b45cb2ee2242f18878f49568225c04f522202f7f7"
     },
     {
       "path": "artifacts/interface/upto-session-v3.json",

@@ -235,6 +235,7 @@ jobs:
           node scripts/smoke-upto-session-bindings.mjs
           node --test scripts/test-contract-errors.mjs
           node --test scripts/test-transaction-evidence.mjs
+          node --test scripts/test-binding-export-matrix.mjs scripts/test-binding-tree-shaking.mjs
 
       - name: Check usage receipt commitments
         run: node scripts/check-usage-receipt-fixtures.mjs
@@ -280,6 +281,7 @@ jobs:
         run: |
           node --test scripts/lib/simulation-evidence.test.mjs
           node --test scripts/testnet/generate-public-manifest.test.mjs scripts/verify-horizon-evidence.test.mjs
+          node --test scripts/testnet/manifest-checks.test.mjs
           node scripts/check-deployment-evidence.mjs
 
       - name: Check public lifecycle evidence and parity

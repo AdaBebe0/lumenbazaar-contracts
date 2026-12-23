@@ -10,6 +10,22 @@
 
 ### Added
 
+- Add binding subpath entry points (`upto-session/errors`, `/session-id`, `/usage-receipt`, `/simulation`, `/transaction-evidence`, `/client-validation`, `/export-matrix`) with `BINDING_EXPORT_MATRIX` and `resolveBindingEntryPoint`, checked by a browser and Node tree-shaking import smoke test.
+  Compatibility: additive; the root import and contract interface are unchanged.
+  Migration: none.
+
+- Add CommonJS builds and per-format type declarations for every binding entry point.
+  Compatibility: `require("upto-session")` now loads a CommonJS build instead of the ES module; `instanceof` checks do not cross the two formats.
+  Migration: use one module format per process.
+
+- Add read-only deployment manifest expiry validation (`scripts/testnet/check-manifest-expiry.mjs`) and an optional `expiresAt` manifest field; initialize and verify refuse a manifest whose declared `expiresAt` has passed.
+  Compatibility: manifests without `expiresAt` behave as before; deployed contracts unchanged.
+  Migration: none.
+
+- Add a read-only deployment manifest signer role matrix (`scripts/testnet/signer-role-matrix.mjs`) that checks operation signers against network receipts.
+  Compatibility: additive deployment tooling; deployed contracts unchanged.
+  Migration: none.
+
 - Add owner recovery to `policy-wallet-example`: `set_recovery_guardian`, `clear_recovery_guardian`, `initiate_owner_recovery`, `cancel_owner_recovery`, `complete_owner_recovery`, `get_recovery_guardian` and `get_owner_recovery` with a delayed, owner-cancellable, expiring handover (#400).
   Compatibility: additive methods, types, events and error codes 26-32; existing owner rotation is unchanged.
   Migration: none.
