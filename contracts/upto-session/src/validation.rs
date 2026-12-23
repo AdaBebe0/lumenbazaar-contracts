@@ -12,6 +12,27 @@ pub const MAX_TOKEN_SYMBOL_BYTES: u32 = 12;
 
 pub const SUPPORTED_RESOURCE_SCHEME_VERSION: u32 = 1;
 pub const SUPPORTED_USAGE_SCHEME_VERSION: u32 = 1;
+pub const RESOURCE_HASH_LENGTH: u32 = 32;
+pub const USAGE_HASH_LENGTH: u32 = 32;
+
+pub fn validate_normalized_addresses(
+    env: &Env,
+    buyer: &Address,
+    seller: &Address,
+    asset: &Address,
+) -> Result<(), ContractError> {
+    let contract = env.current_contract_address();
+    if buyer == &contract || buyer == seller {
+        return Err(ContractError::InvalidSeller);
+    }
+    if seller == &contract {
+        return Err(ContractError::InvalidSeller);
+    }
+    if asset == &contract || asset == buyer || asset == seller {
+        return Err(ContractError::InvalidAsset);
+    }
+    Ok(())
+}
 
 pub fn validate_commitment_scheme(
     scheme_version: u32,
@@ -147,6 +168,7 @@ pub fn validate_create_session(
     expires_at_ledger: u32,
     resource_hash: &BytesN<32>,
 ) -> Result<(), ContractError> {
+    validate_normalized_addresses(env, buyer, seller, asset)?;
     if buyer == seller {
         return Err(ContractError::InvalidSeller);
     }
@@ -214,6 +236,16 @@ pub fn validate_usage_hash(env: &Env, usage_hash: &BytesN<32>) -> Result<(), Con
     }
 
     Ok(())
+}
+
+pub fn validate_usage_receipt(
+    env: &Env,
+    session: &Session,
+    actual_amount: i128,
+    usage_hash: &BytesN<32>,
+) -> Result<(), ContractError> {
+    validate_settlement_amount(env, session, actual_amount)?;
+    validate_usage_hash(env, usage_hash)
 }
 
 pub fn validate_reason_commitment(
