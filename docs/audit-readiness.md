@@ -157,3 +157,8 @@ node scripts/testnet/verify-testnet.mjs
 ```
 
 Mainnet deployment is intentionally not scripted as an automatic path in this review package.
+
+
+## Replacement Rehearsal Gate (#348)
+
+Before cutting over to a new `upto-session` deployment, run the replacement rehearsal checks (`node --test scripts/local/replacement-routing.test.mjs`, `node scripts/local/rehearse-replacement.mjs --dry-run`) to confirm old deployments drain open and expired sessions to zero liability without orphaning active escrow.
