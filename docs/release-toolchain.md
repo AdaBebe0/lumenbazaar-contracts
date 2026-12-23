@@ -194,3 +194,18 @@ node scripts/testnet/signer-role-matrix.mjs --manifest <manifest>
 ```
 
 See [deployments/README.md](../deployments/README.md) for reasons and exit codes.
+
+## Soroban RPC Protocol Compatibility Matrix (#342)
+
+`scripts/lib/rpc-compatibility.mjs` defines the supported Soroban RPC protocol matrix (`21.x`, `22.x`, `23.x`), distinguishing required methods (`getHealth`, `getLatestLedger`, `simulateTransaction`, `sendTransaction`, `getTransaction`, `getLedgerEntries`, `getEvents`) from optional methods (`getVersionInfo`, `getFeeStats`, `getTransactions`). Deployment mutations fail closed when any required method is missing, while bounded unknown fields in newer responses are ignored safely.
+
+## Content-Addressed Release Artifact Index
+
+`node scripts/generate-release-index.mjs` writes a deterministic, digest-addressed
+index (`artifacts/audit-readiness/release-index.json`) covering every required
+release role (`wasm`, `spec`, `bindings`, `manifest`, `provenance`, and
+`security-evidence`) with `algorithm`, `digest` (SHA-256), `size`, `mediaType`,
+and repository-relative `path`. `node scripts/check-release-index.mjs` verifies
+deterministic sorting, required role completeness, absence of mutable URLs as sole
+identity, and exact byte-for-byte SHA-256 + size integrity before publishing or
+consuming a release.

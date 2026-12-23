@@ -24,6 +24,9 @@ import type {
 export * from "@stellar/stellar-sdk";
 export * as contract from "@stellar/stellar-sdk/contract";
 export * as rpc from "@stellar/stellar-sdk/rpc";
+export * from "./eventResume.js";
+export * from "./rpcErrors.js";
+export * from "./authorizationSerialization.js";
 
 if (typeof window !== "undefined") {
   //@ts-ignore Buffer exists
@@ -776,3 +779,7 @@ export * from "./transactionEvidence.js";
 export * from "./simulation.js";
 export * from "./clientValidation.js";
 export * from "./exportMatrix.js";
+export * from "./versionNegotiation.js";
+export * from "./addressCanonicalization.js";
+export * from "./integerBounds.js";
+export * from "./specSemanticHash.js";

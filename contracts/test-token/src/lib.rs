@@ -12,7 +12,9 @@ pub mod decimal_matrix;
 #[cfg(feature = "testutils")]
 pub mod reentry;
 
-use soroban_sdk::{contract, contracterror, contractimpl, contracttype, Address, Env, String};
+use soroban_sdk::{
+    contract, contracterror, contractevent, contractimpl, contracttype, Address, Env, String,
+};
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -21,6 +23,8 @@ pub enum DataKey {
     Balance(Address),
     MintCeiling,
     TotalSupply,
+    /// Present (and `true`) only while the account's authorization is revoked.
+    Revoked(Address),
 }
 
 #[contracterror]
@@ -33,6 +37,22 @@ pub enum TokenError {
     InsufficientBalance = 4,
     BalanceOverflow = 5,
     MintCeilingExceeded = 6,
+    /// The sender or recipient has had its test authorization revoked.
+    AccountNotAuthorized = 7,
+}
+
+/// Emitted once when an account's test authorization is revoked.
+#[contractevent]
+pub struct AuthorizationRevoked {
+    #[topic]
+    pub account: Address,
+}
+
+/// Emitted once when a revoked account's test authorization is restored.
+#[contractevent]
+pub struct AuthorizationRestored {
+    #[topic]
+    pub account: Address,
 }
 
 /// Default immutable total mint ceiling applied by [`TestTokenContract::initialize`].
@@ -84,6 +104,7 @@ impl TestTokenContract {
 
         validate_positive_amount(amount)?;
         admin.require_auth();
+        require_authorized(&env, &to)?;
 
         // Checked supply accounting: the ceiling and overflow are validated
         // before any balance write so a rejected mint leaves total supply and
@@ -117,8 +138,46 @@ impl TestTokenContract {
     pub fn transfer(env: Env, from: Address, to: Address, amount: i128) -> Result<(), TokenError> {
         validate_positive_amount(amount)?;
         from.require_auth();
+        require_authorized(&env, &from)?;
+        require_authorized(&env, &to)?;
         debit(&env, &from, amount)?;
         credit(&env, &to, amount)
+    }
+
+    /// Admin-only, test-only helper: revokes `account`'s authorization so it can
+    /// neither send, receive nor be minted to. Balances and total supply are
+    /// never modified. Returns `true` when the state changed and `false` when
+    /// the account was already revoked (repeat calls are no-ops that emit no
+    /// event). This mirrors a Stellar Asset Contract authorization flag for
+    /// synthetic test assets only; it is not a production compliance control.
+    pub fn revoke_authorization(env: Env, account: Address) -> Result<bool, TokenError> {
+        read_admin(&env)?.require_auth();
+        let key = DataKey::Revoked(account.clone());
+        if env.storage().persistent().has(&key) {
+            return Ok(false);
+        }
+        env.storage().persistent().set(&key, &true);
+        AuthorizationRevoked { account }.publish(&env);
+        Ok(true)
+    }
+
+    /// Admin-only, test-only counterpart of [`Self::revoke_authorization`].
+    /// Returns `true` when a revocation was cleared and `false` when the
+    /// account was not revoked.
+    pub fn restore_authorization(env: Env, account: Address) -> Result<bool, TokenError> {
+        read_admin(&env)?.require_auth();
+        let key = DataKey::Revoked(account.clone());
+        if !env.storage().persistent().has(&key) {
+            return Ok(false);
+        }
+        env.storage().persistent().remove(&key);
+        AuthorizationRestored { account }.publish(&env);
+        Ok(true)
+    }
+
+    /// Whether `account` is currently authorized (accounts default to authorized).
+    pub fn is_authorized(env: Env, account: Address) -> bool {
+        !env.storage().persistent().has(&DataKey::Revoked(account))
     }
 
     pub fn balance(env: Env, id: Address) -> i128 {
@@ -140,6 +199,17 @@ impl TestTokenContract {
     pub fn utility_only(_env: Env) -> bool {
         true
     }
+}
+
+fn require_authorized(env: &Env, account: &Address) -> Result<(), TokenError> {
+    if env
+        .storage()
+        .persistent()
+        .has(&DataKey::Revoked(account.clone()))
+    {
+        return Err(TokenError::AccountNotAuthorized);
+    }
+    Ok(())
 }
 
 fn read_admin(env: &Env) -> Result<Address, TokenError> {

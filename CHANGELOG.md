@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- Restore the `upto-session` and `policy-wallet-example` build: remove a duplicated `#[contracttype]` attribute, use tuple variants for `AdminRotationStatus`, shorten `get_immutable_session_terms_digest` to `get_session_terms_digest` and `get_open_session_age_distribution` to `get_open_session_age_buckets` to satisfy the 32-character contract function name limit, gate the testutils-only `get_storage_ttl_health` behind `cfg(test)`, and repair merge damage in `policy-wallet-example` tests.
+  Compatibility: the renamed methods and the `AdminRotationStatus` shape had never compiled on `develop`, so no deployed interface changes.
+  Migration: none.
+
 ### Added
 
 - Add binding subpath entry points (`upto-session/errors`, `/session-id`, `/usage-receipt`, `/simulation`, `/transaction-evidence`, `/client-validation`, `/export-matrix`) with `BINDING_EXPORT_MATRIX` and `resolveBindingEntryPoint`, checked by a browser and Node tree-shaking import smoke test.
@@ -18,6 +24,22 @@
 
 - Add a read-only deployment manifest signer role matrix (`scripts/testnet/signer-role-matrix.mjs`) that checks operation signers against network receipts.
   Compatibility: additive deployment tooling; deployed contracts unchanged.
+  Migration: none.
+
+- Add owner recovery to `policy-wallet-example`: `set_recovery_guardian`, `clear_recovery_guardian`, `initiate_owner_recovery`, `cancel_owner_recovery`, `complete_owner_recovery`, `get_recovery_guardian` and `get_owner_recovery` with a delayed, owner-cancellable, expiring handover (#400).
+  Compatibility: additive methods, types, events and error codes 26-32; existing owner rotation is unchanged.
+  Migration: none.
+
+- Add `emergency_revoke_all` and `get_emergency_epoch` to `policy-wallet-example`, invalidating every agent policy in constant time with an explicit `EmergencyRevoked` error and `PolicyDenialReason` (#401).
+  Compatibility: additive; policies granted before any emergency revoke behave as before, and a new `PolicyDenialReason` variant is appended.
+  Migration: none.
+
+- Add a per-agent daily authorization footprint budget to `policy-wallet-example` (`set_footprint_budget`, `get_footprint_budget`, `daily_footprint`, `FootprintBudgetExceeded`) (#402).
+  Compatibility: additive; the default budget equals the maximum a valid policy can reach, so existing behavior is unchanged until the owner lowers it.
+  Migration: none.
+
+- Add admin-only `revoke_authorization`, `restore_authorization` and `is_authorized` to the utility-only `test-token`, enforced on `transfer` and `mint` with `TokenError::AccountNotAuthorized` (#406).
+  Compatibility: additive methods, error code 7 and events; accounts are authorized by default so existing flows are unchanged.
   Migration: none.
 
 - Add read-only deployment account and network preflight command (`scripts/testnet/preflight-testnet.mjs`) reporting configuration, network, funding, and artifact readiness before build or deployment.

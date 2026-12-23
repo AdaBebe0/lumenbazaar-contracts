@@ -89,6 +89,21 @@ Run the resumable deployment tests with:
 node --test scripts/lib/deploy-journal.test.mjs
 ```
 
+## Archived RPC simulation evidence
+
+`scripts/lib/simulation-evidence.mjs` canonicalizes and sanitizes Soroban RPC
+`simulateTransaction` responses before archiving them under
+`artifacts/testnet/simulations/`. Raw authorization entries, Stellar secret
+seeds (`S...`), signed envelopes, restore preambles, and large diagnostic
+payloads are redacted or hashed (`requestDigest`, `transactionDataDigest`) while
+preserving ledger, resource fee, cost, and result status.
+`scripts/check-deployment-evidence.mjs` verifies any `simulationEvidence`
+references in deployment manifests (and enforces them on `schemaVersion >= 3`).
+
+```bash
+node --test scripts/lib/simulation-evidence.test.mjs
+```
+
 ## Generating public manifests
 
 The deploy and initialize scripts record every transaction hash in the ignored
@@ -391,3 +406,7 @@ Schema version 1 manifests have no `admin` field and report
 `LUMENBAZAAR_TEST_TOKEN_ADMIN` or `LUMENBAZAAR_POLICY_OWNER` reports
 `signer_mismatch` when receipts are present, matching the public generator, which
 also requires `admin` to sign every initialization.
+
+## Multi-Network Namespace Isolation (#347)
+
+Deployment manifests, caches, checkpoints, and evidence paths are namespaced by `networkId = sha256(passphrase)` (`scripts/lib/network-namespace.mjs`). Tooling validates `artifact.networkId` against the target network passphrase before reading or mutating state so human-readable network names cannot override a mismatched network ID.
