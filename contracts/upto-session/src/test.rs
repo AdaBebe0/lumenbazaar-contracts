@@ -6221,3 +6221,216 @@ fn rehearse_persistent_session_storage_archival_recovery() {
     assert_eq!(client.get_escrow_liability(&asset), 0);
     assert_eq!(token_client.balance(&contract_id), 0);
 }
+
+#[test]
+fn asset_clawback_and_authorization_flag_behavior_matrix() {
+    let env = Env::default();
+    env.mock_all_auths_allowing_non_root_auth();
+    let contract_id = env.register(UptoSessionContract, ());
+    let client = UptoSessionContractClient::new(&env, &contract_id);
+
+    let admin = Address::generate(&env);
+    let buyer = Address::generate(&env);
+    let seller = Address::generate(&env);
+
+    // Synthetic Stellar Asset Contract (supports set_authorized / clawback flags in testutils)
+    let sac = env.register_stellar_asset_contract_v2(admin.clone());
+    let asset = sac.address();
+    let sac_admin = token::StellarAssetClient::new(&env, &asset);
+    let token_client = token::Client::new(&env, &asset);
+
+    sac_admin.mint(&buyer, &500);
+    initialize_for_asset(&env, &client, &admin, &asset);
+
+    let current_ledger = 10_000;
+    env.ledger().set_sequence_number(current_ledger);
+    let resource_hash = BytesN::from_array(&env, &[9; 32]);
+
+    // 1. Deauthorized buyer cannot create_session; sequence and liability remain untouched.
+    sac_admin.set_authorized(&buyer, &false);
+    let seq_before = env.as_contract(&contract_id, || storage::read_next_session_sequence(&env));
+    assert!(client
+        .try_create_session(
+            &buyer,
+            &seller,
+            &asset,
+            &100,
+            &(current_ledger + 200),
+            &resource_hash,
+            &next_idempotency_key(&env),
+        )
+        .is_err());
+    assert_eq!(client.get_escrow_liability(&asset), 0);
+    env.as_contract(&contract_id, || {
+        assert_eq!(storage::read_next_session_sequence(&env), seq_before);
+    });
+
+    // 2. Re-authorize buyer and open two sessions (100 each => 200 total liability).
+    sac_admin.set_authorized(&buyer, &true);
+    let s_settle = client.create_session(
+        &buyer,
+        &seller,
+        &asset,
+        &100,
+        &(current_ledger + 200),
+        &resource_hash,
+        &next_idempotency_key(&env),
+    );
+    let s_cancel = client.create_session(
+        &buyer,
+        &seller,
+        &asset,
+        &100,
+        &(current_ledger + 200),
+        &resource_hash,
+        &next_idempotency_key(&env),
+    );
+    assert_eq!(client.get_escrow_liability(&asset), 200);
+    assert_eq!(token_client.balance(&contract_id), 200);
+
+    // 3. Deauthorized seller fails settle without corrupting Open state or liability.
+    sac_admin.set_authorized(&seller, &false);
+    let usage_hash = BytesN::from_array(&env, &[11; 32]);
+    assert!(client.try_settle(&s_settle, &60, &usage_hash).is_err());
+    assert_eq!(client.get_session(&s_settle).status, SessionStatus::Open);
+    assert_eq!(client.get_escrow_liability(&asset), 200);
+
+    // Re-authorize seller and buyer: settle succeeds and conserves liability.
+    sac_admin.set_authorized(&seller, &true);
+    client.settle(&s_settle, &60, &usage_hash);
+    assert_eq!(client.get_session(&s_settle).status, SessionStatus::Settled);
+    assert_eq!(client.get_escrow_liability(&asset), 100);
+    assert_eq!(token_client.balance(&contract_id), 100);
+
+    // 4. Deauthorized buyer fails cancel without corrupting Open state; re-authorization restores exit.
+    sac_admin.set_authorized(&buyer, &false);
+    assert!(client.try_cancel(&s_cancel).is_err());
+    assert_eq!(client.get_session(&s_cancel).status, SessionStatus::Open);
+    assert_eq!(client.get_escrow_liability(&asset), 100);
+
+    sac_admin.set_authorized(&buyer, &true);
+    client.cancel(&s_cancel);
+    assert_eq!(
+        client.get_session(&s_cancel).status,
+        SessionStatus::Cancelled
+    );
+    assert_eq!(client.get_escrow_liability(&asset), 0);
+    assert_eq!(token_client.balance(&contract_id), 0);
+}
+
+#[test]
+fn rehearse_replacement_deployment_with_open_expired_and_terminal_sessions() {
+    let env = Env::default();
+    env.mock_all_auths_allowing_non_root_auth();
+
+    let old_contract_id = env.register(UptoSessionContract, ());
+    let replacement_contract_id = env.register(UptoSessionContract, ());
+    let old_client = UptoSessionContractClient::new(&env, &old_contract_id);
+    let replacement_client = UptoSessionContractClient::new(&env, &replacement_contract_id);
+
+    let admin = Address::generate(&env);
+    let buyer = Address::generate(&env);
+    let seller = Address::generate(&env);
+    let asset = create_test_asset(&env, &admin, 1_000);
+    let token_client = token::Client::new(&env, &asset);
+    token_client.transfer(&admin, &buyer, &1_000);
+
+    initialize_for_asset(&env, &old_client, &admin, &asset);
+    initialize_for_asset(&env, &replacement_client, &admin, &asset);
+
+    assert_eq!(old_client.interface_version(), INTERFACE_VERSION);
+    assert_eq!(replacement_client.interface_version(), INTERFACE_VERSION);
+
+    let current_ledger = 20_000;
+    env.ledger().set_sequence_number(current_ledger);
+    let resource_hash = BytesN::from_array(&env, &[13; 32]);
+    let usage_hash = BytesN::from_array(&env, &[14; 32]);
+
+    // Open, soon-to-expire, and terminal sessions on the old deployment
+    let s_open = old_client.create_session(
+        &buyer,
+        &seller,
+        &asset,
+        &100,
+        &(current_ledger + 500),
+        &resource_hash,
+        &next_idempotency_key(&env),
+    );
+    let s_expired = old_client.create_session(
+        &buyer,
+        &seller,
+        &asset,
+        &100,
+        &(current_ledger + 50),
+        &resource_hash,
+        &next_idempotency_key(&env),
+    );
+    let s_terminal = old_client.create_session(
+        &buyer,
+        &seller,
+        &asset,
+        &100,
+        &(current_ledger + 500),
+        &resource_hash,
+        &next_idempotency_key(&env),
+    );
+    old_client.settle(&s_terminal, &40, &usage_hash);
+    assert_eq!(
+        old_client.get_session(&s_terminal).status,
+        SessionStatus::Settled
+    );
+    assert_eq!(old_client.get_escrow_liability(&asset), 200);
+
+    // Pause creation on old deployment; new sessions must route to replacement deployment.
+    old_client.pause_creation(&admin);
+    assert_eq!(
+        old_client.try_create_session(
+            &buyer,
+            &seller,
+            &asset,
+            &100,
+            &(current_ledger + 500),
+            &resource_hash,
+            &next_idempotency_key(&env),
+        ),
+        Err(Ok(ContractError::CreationPaused))
+    );
+
+    // Cross-deployment session lookup fails closed
+    assert_eq!(
+        replacement_client.try_get_session(&s_open),
+        Err(Ok(ContractError::SessionNotFound))
+    );
+
+    // Replacement deployment accepts new sessions
+    let s_new = replacement_client.create_session(
+        &buyer,
+        &seller,
+        &asset,
+        &150,
+        &(current_ledger + 500),
+        &resource_hash,
+        &next_idempotency_key(&env),
+    );
+    assert_eq!(
+        replacement_client.get_session(&s_new).status,
+        SessionStatus::Open
+    );
+
+    // Drain old deployment: settle open session and recover expired session; zero orphaned liability.
+    old_client.settle(&s_open, &75, &usage_hash);
+    env.ledger().set_sequence_number(current_ledger + 60);
+    old_client.recover_expired(&s_expired);
+
+    assert_eq!(
+        old_client.get_session(&s_open).status,
+        SessionStatus::Settled
+    );
+    assert_eq!(
+        old_client.get_session(&s_expired).status,
+        SessionStatus::Expired
+    );
+    assert_eq!(old_client.get_escrow_liability(&asset), 0);
+    assert_eq!(token_client.balance(&old_contract_id), 0);
+    assert_eq!(replacement_client.get_escrow_liability(&asset), 150);
+}

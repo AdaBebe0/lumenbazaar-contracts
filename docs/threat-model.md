@@ -179,3 +179,16 @@ extension only when the remaining TTL is at or below the threshold.
 - The malicious-token suite demonstrates bounded behaviors, not safety against
   arbitrary token bytecode. Exact balance checks are defense in depth and do
   not remove the configured-asset trust boundary.
+
+
+## Asset Authorization and Clawback Flag Matrix (#352)
+
+`upto-session` relies on standard SEP-41 `transfer` semantics for reviewed allowlisted assets:
+
+| Issuer Flag / State | `create_session` | `settle` | `cancel` / `recover_expired` | Policy |
+| --- | --- | --- | --- | --- |
+| Buyer deauthorized (`AUTH_REQUIRED` / `authorized = false`) | Fails atomically; sequence and liability unchanged | N/A | Fails without mutating `Open` state; succeeds after re-authorization | Supported (fail-closed) |
+| Seller deauthorized (`authorized = false`) | Succeeds (buyer escrows) | Fails without mutating `Open` state; succeeds after re-authorization | Succeeds (refunds buyer) | Supported (fail-closed) |
+| Issuer `AUTH_CLAWBACK_ENABLED` / out-of-band clawback | Not blocked on-chain if SEP-41 `transfer` succeeds | May fail if escrowed balance was clawed back | May fail if escrowed balance was clawed back | **Unsupported in production** — allowlist policy forbids clawback-enabled assets |
+
+All adversarial flag fixtures use synthetic test assets only (`env.register_stellar_asset_contract_v2`).
