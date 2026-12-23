@@ -351,3 +351,8 @@ Run `node scripts/testnet/preflight-testnet.mjs` (optionally `--dry-run`, `--con
 | `[ARTIFACTS]` | Each WASM in `target/wasm32v1-none/release/` exists and matches the reviewed SHA-256 |
 
 `--dry-run` reports synthetic network, funding and artifact results and needs no network or built artifacts.
+
+
+## Multi-Network Namespace Isolation (#347)
+
+Deployment manifests, caches, checkpoints, and evidence paths are namespaced by `networkId = sha256(passphrase)` (`scripts/lib/network-namespace.mjs`). Tooling validates `artifact.networkId` against the target network passphrase before reading or mutating state so human-readable network names cannot override a mismatched network ID.

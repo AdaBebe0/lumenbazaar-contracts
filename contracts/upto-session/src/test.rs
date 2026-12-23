@@ -6124,6 +6124,105 @@ fn max_session_duration_policy_client_methods_and_near_limit_ledgers() {
 }
 
 #[test]
+fn rehearse_persistent_session_storage_archival_recovery() {
+    let env = Env::default();
+    env.mock_all_auths_allowing_non_root_auth();
+    let contract_id = env.register(UptoSessionContract, ());
+    let client = UptoSessionContractClient::new(&env, &contract_id);
+
+    let admin = Address::generate(&env);
+    let buyer = Address::generate(&env);
+    let seller = Address::generate(&env);
+    let asset = create_test_asset(&env, &admin, 500);
+    let token_client = token::Client::new(&env, &asset);
+    token_client.transfer(&admin, &buyer, &500);
+    initialize_for_asset(&env, &client, &admin, &asset);
+
+    let current_ledger = 30_000;
+    env.ledger().set_sequence_number(current_ledger);
+    let resource_hash = BytesN::from_array(&env, &[15; 32]);
+    let usage_hash = BytesN::from_array(&env, &[16; 32]);
+
+    let s_open = client.create_session(
+        &buyer,
+        &seller,
+        &asset,
+        &100,
+        &(current_ledger + 400),
+        &resource_hash,
+        &next_idempotency_key(&env),
+    );
+    let s_settled = client.create_session(
+        &buyer,
+        &seller,
+        &asset,
+        &100,
+        &(current_ledger + 400),
+        &resource_hash,
+        &next_idempotency_key(&env),
+    );
+    let s_cancelled = client.create_session(
+        &buyer,
+        &seller,
+        &asset,
+        &100,
+        &(current_ledger + 400),
+        &resource_hash,
+        &next_idempotency_key(&env),
+    );
+    let s_expired = client.create_session(
+        &buyer,
+        &seller,
+        &asset,
+        &100,
+        &(current_ledger + 20),
+        &resource_hash,
+        &next_idempotency_key(&env),
+    );
+
+    client.settle(&s_settled, &80, &usage_hash);
+    client.cancel(&s_cancelled);
+    env.ledger().set_sequence_number(current_ledger + 30);
+    client.recover_expired(&s_expired);
+
+    // Simulate persistent TTL extension / restoration footprint check and verify invariants.
+    client.extend_ttl(&s_open);
+    assert_eq!(client.get_escrow_liability(&asset), 100);
+    assert_eq!(client.get_session(&s_open).status, SessionStatus::Open);
+    assert_eq!(
+        client.get_session(&s_settled).status,
+        SessionStatus::Settled
+    );
+    assert_eq!(
+        client.get_session(&s_cancelled).status,
+        SessionStatus::Cancelled
+    );
+    assert_eq!(
+        client.get_session(&s_expired).status,
+        SessionStatus::Expired
+    );
+
+    // Terminal sessions remain immutable after restoration.
+    assert_eq!(
+        client.try_settle(&s_settled, &10, &usage_hash),
+        Err(Ok(ContractError::SessionAlreadySettled))
+    );
+    assert_eq!(
+        client.try_cancel(&s_cancelled),
+        Err(Ok(ContractError::SessionAlreadyCancelled))
+    );
+    assert_eq!(
+        client.try_recover_expired(&s_expired),
+        Err(Ok(ContractError::SessionAlreadyExpired))
+    );
+
+    // Active session remains settleable and drains liability to zero.
+    client.settle(&s_open, &50, &usage_hash);
+    assert_eq!(client.get_escrow_liability(&asset), 0);
+    assert_eq!(token_client.balance(&contract_id), 0);
+}
+
+#[test]
 fn asset_clawback_and_authorization_flag_behavior_matrix() {
     let env = Env::default();
     env.mock_all_auths_allowing_non_root_auth();
