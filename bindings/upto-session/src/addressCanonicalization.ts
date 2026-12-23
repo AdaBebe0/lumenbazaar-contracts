@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 import { Address, StrKey, xdr } from "@stellar/stellar-sdk";
 
 export type StellarAddressKind = "account" | "contract";

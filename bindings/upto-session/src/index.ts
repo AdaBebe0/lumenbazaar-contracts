@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 import { Buffer } from "buffer";
 import { Address } from "@stellar/stellar-sdk";
 import {
@@ -778,6 +779,9 @@ export * from "./sessionId.js";
 export * from "./transactionEvidence.js";
 export * from "./simulation.js";
 export * from "./clientValidation.js";
+export * from "./contractEvents.js";
+export * from "./sessionStatus.js";
+export * from "./sourceLicense.js";
 export * from "./exportMatrix.js";
 export * from "./versionNegotiation.js";
 export * from "./addressCanonicalization.js";

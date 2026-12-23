@@ -13,7 +13,8 @@ pub mod decimal_matrix;
 pub mod reentry;
 
 use soroban_sdk::{
-    contract, contracterror, contractevent, contractimpl, contracttype, Address, Env, String,
+    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, Address,
+    Env, String,
 };
 
 #[contracttype]
@@ -62,6 +63,9 @@ pub struct AuthorizationRestored {
 /// keep working unchanged. This ceiling is test-only: it bounds accidental
 /// testnet minting and is not an economic guarantee.
 pub const DEFAULT_MINT_CEILING: i128 = i128::MAX;
+
+/// Fixed precision of the local test token. It cannot be changed.
+pub const TEST_TOKEN_DECIMALS: u32 = 7;
 
 #[contract]
 pub struct TestTokenContract;
@@ -185,7 +189,14 @@ impl TestTokenContract {
     }
 
     pub fn decimals() -> u32 {
-        7
+        TEST_TOKEN_DECIMALS
+    }
+
+    // Always rejects, including the current value, before any authorization,
+    // storage write or event. Plain comment: doc comments are embedded in the
+    // WASM spec and count against the size budget.
+    pub fn set_decimals(env: Env, _decimals: u32) {
+        panic_with_error!(&env, TokenError::InvalidAmount);
     }
 
     pub fn name(env: Env) -> String {

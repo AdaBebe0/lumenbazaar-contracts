@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 import { decodeContractError, type DecodedContractError } from "./contractErrors.js";
 
 export type SimulationOutcome<T> =

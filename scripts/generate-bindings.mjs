@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertErrorMapMatchesFixture } from "./lib/contract-error-map.mjs";
 import { generateBindingApiReference, loadBindingApiInputs } from "./lib/binding-api-reference.mjs";
+import { readWorkspaceLicense, stampBindingSources } from "./lib/binding-license.mjs";
 import { applyBindingPackageManifest } from "./lib/binding-export-matrix.mjs";
 import {
   computeSpecSemanticHash,
@@ -94,6 +95,9 @@ copyFileSync(
   join(repoRoot, "scripts", "templates", "clientValidation.ts"),
   join(outputDir, "src", "clientValidation.ts"),
 );
+for (const template of ["contractEvents.ts", "sessionStatus.ts", "sourceLicense.ts"]) {
+  copyFileSync(join(repoRoot, "scripts", "templates", template), join(outputDir, "src", template));
+}
 for (const helperFile of [
   "versionNegotiation.ts",
   "addressCanonicalization.ts",
@@ -156,6 +160,12 @@ const clientValidationExport = 'export * from "./clientValidation.js";';
 if (!canonicalBinding.includes(clientValidationExport)) {
   canonicalBinding = `${canonicalBinding.trimEnd()}\n${clientValidationExport}\n`;
 }
+for (const moduleName of ["contractEvents", "sessionStatus", "sourceLicense"]) {
+  const moduleExport = `export * from "./${moduleName}.js";`;
+  if (!canonicalBinding.includes(moduleExport)) {
+    canonicalBinding = `${canonicalBinding.trimEnd()}\n${moduleExport}\n`;
+  }
+}
 const exportMatrixExport = 'export * from "./exportMatrix.js";';
 if (!canonicalBinding.includes(exportMatrixExport)) {
   canonicalBinding = `${canonicalBinding.trimEnd()}\n${exportMatrixExport}\n`;
@@ -178,6 +188,9 @@ if (!canonicalBinding.includes(specHashExport)) {
 }
 writeFileSync(bindingPath, canonicalBinding, "utf8");
 
+const license = readWorkspaceLicense(repoRoot);
+stampBindingSources(outputDir, license);
+
 // The CLI rewrites README.md with generic boilerplate; replace it with the
 // deterministic LumenBazaar API reference generated from the frozen spec and
 // compatibility fixtures.
@@ -193,6 +206,7 @@ if (!metadataOnly) {
 const packagePath = join(outputDir, "package.json");
 const packageJson = JSON.parse(readFileSync(packagePath, "utf8"));
 packageJson.version = "3.0.0";
+packageJson.license = license;
 packageJson.dependencies["@stellar/stellar-sdk"] = "17.2.1";
 packageJson.scripts.prepack = "node ../../scripts/generate-binding-attestation.mjs && node ../../scripts/verify-binding-attestation.mjs";
 packageJson.lumenbazaar = {

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 import { StrKey } from "@stellar/stellar-sdk";
 
 export interface InterfaceVersionRange {

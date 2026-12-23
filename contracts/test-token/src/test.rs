@@ -337,6 +337,93 @@ fn zero_and_boundary_token_amounts_regression() {
     assert!(client.utility_only());
 }
 
+#[test]
+fn decimal_mutation_is_rejected_for_every_value_and_on_repeat() {
+    let env = Env::default();
+    let contract_id = env.register(TestTokenContract, ());
+    let client = TestTokenContractClient::new(&env, &contract_id);
+
+    // No initialization and no mocked authorization: rejection is unconditional.
+    for requested in [0, 6, TEST_TOKEN_DECIMALS, 8, 38, 39, u32::MAX] {
+        for _ in 0..2 {
+            assert_eq!(
+                client.try_set_decimals(&requested),
+                Err(Ok(TokenError::InvalidAmount.into()))
+            );
+            assert!(env.events().all().events().is_empty());
+            assert!(env.auths().is_empty());
+        }
+        assert_eq!(client.decimals(), TEST_TOKEN_DECIMALS);
+    }
+}
+
+#[test]
+fn rejected_decimal_mutation_preserves_supply_and_transfers() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register(TestTokenContract, ());
+    let client = TestTokenContractClient::new(&env, &contract_id);
+    let admin = Address::generate(&env);
+    let buyer = Address::generate(&env);
+    let seller = Address::generate(&env);
+
+    client.initialize_with_ceiling(&admin, &1_000);
+    client.mint(&buyer, &100);
+
+    assert_eq!(
+        client.try_set_decimals(&18),
+        Err(Ok(TokenError::InvalidAmount.into()))
+    );
+
+    assert_eq!(client.total_supply(), 100);
+    assert_eq!(client.mint_ceiling(), 1_000);
+    assert_eq!(client.balance(&buyer), 100);
+    client.transfer(&buyer, &seller, &40);
+    assert_eq!(client.balance(&buyer), 60);
+    assert_eq!(client.balance(&seller), 40);
+}
+
+#[cfg(feature = "testutils")]
+#[test]
+fn decimal_variants_reject_mutation_and_reinitialization() {
+    use crate::decimal_matrix::{
+        DecimalVariantTokenContract, DecimalVariantTokenContractClient, MatrixTokenError,
+        DECIMAL_MATRIX, MAX_TOKEN_DECIMALS,
+    };
+
+    let env = Env::default();
+    env.mock_all_auths();
+    let admin = Address::generate(&env);
+    let holder = Address::generate(&env);
+
+    let id = env.register(DecimalVariantTokenContract, ());
+    let client = DecimalVariantTokenContractClient::new(&env, &id);
+    assert_eq!(
+        client.try_initialize(&admin, &(MAX_TOKEN_DECIMALS + 1)),
+        Err(Ok(MatrixTokenError::InvalidAmount))
+    );
+
+    for &(_, decimals) in DECIMAL_MATRIX {
+        let id = env.register(DecimalVariantTokenContract, ());
+        let client = DecimalVariantTokenContractClient::new(&env, &id);
+        client.initialize(&admin, &decimals);
+        client.mint(&holder, &5);
+
+        for requested in [decimals, MAX_TOKEN_DECIMALS - decimals, u32::MAX] {
+            assert_eq!(
+                client.try_set_decimals(&requested),
+                Err(Ok(MatrixTokenError::DecimalsImmutable))
+            );
+            assert_eq!(
+                client.try_initialize(&admin, &requested),
+                Err(Ok(MatrixTokenError::AlreadyInitialized))
+            );
+        }
+        assert_eq!(client.decimals(), decimals);
+        assert_eq!(client.balance(&holder), 5);
+    }
+}
+
 fn revocation_fixture() -> (Env, Address, TestTokenContractClient<'static>, Address) {
     let env = Env::default();
     env.mock_all_auths();

@@ -10,6 +10,18 @@
 
 ### Added
 
+- Add `set_decimals` to the utility-only `test-token` and its decimal variants; it always rejects the request.
+  Compatibility: additive test-only method; production contracts and balances are unaffected.
+  Migration: none.
+
+- Add event discriminant helpers (`decodeContractEvent`, `CONTRACT_EVENTS`) and an exhaustive `SessionStatus` decoder to the `upto-session` binding.
+  Compatibility: additive TypeScript exports; the contract interface is unchanged.
+  Migration: none.
+
+- Stamp generated `upto-session` binding sources with the workspace SPDX license and check it in CI.
+  Compatibility: adds a header comment, a `license` package field and `sourceLicense` exports.
+  Migration: none.
+
 - Add binding subpath entry points (`upto-session/errors`, `/session-id`, `/usage-receipt`, `/simulation`, `/transaction-evidence`, `/client-validation`, `/export-matrix`) with `BINDING_EXPORT_MATRIX` and `resolveBindingEntryPoint`, checked by a browser and Node tree-shaking import smoke test.
   Compatibility: additive; the root import and contract interface are unchanged.
   Migration: none.

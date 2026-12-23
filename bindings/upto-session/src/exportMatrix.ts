@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * Public entry points of this package. Every entry is available to both
  * `import` and `require`. Importing any other subpath fails at resolution time

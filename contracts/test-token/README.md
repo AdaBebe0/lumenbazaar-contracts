@@ -13,6 +13,19 @@ It implements only the helper surface needed for local tests:
 - balance inspection
 - static token metadata
 
+## Fixed decimals
+
+The token always reports 7 decimals. `set_decimals` rejects every value,
+including 7, with `TokenError::InvalidAmount` (3). The existing code is reused
+to keep the WASM within its size budget. The call needs no
+authorization and changes no balance, supply, ceiling or event, so repeating it
+gives the same result. The `testutils` decimal variants reject it the same way
+with `MatrixTokenError::DecimalsImmutable` (6) and cannot be reinitialized with
+another precision.
+
+This is a utility-only guard for synthetic test assets. It says nothing about
+how a production SEP-41 asset behaves, and `upto-session` does not depend on it.
+
 Production `upto-session` deployments should use the Stellar Asset Contract for
 the configured SEP-41 asset. The token's symbol is LBT; it is a custom
 test-only token and is not USDC. `scripts/check-test-token-guard.mjs` rejects
