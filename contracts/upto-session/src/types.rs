@@ -412,6 +412,15 @@ pub struct AssetExposureHeadroom {
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SessionPage {
+    pub response_version: u32,
+    pub sessions: Vec<Session>,
+    pub next_cursor: u64,
+    pub complete: bool,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BuyerExposureHeadroom {
     pub ceiling: i128,
     pub exposure: i128,
@@ -420,10 +429,31 @@ pub struct BuyerExposureHeadroom {
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SessionAgeDistribution {
+    pub response_version: u32,
+    pub open_count: u32,
+    pub buckets: Vec<u32>,
+    pub as_of_ledger: u32,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SellerExposureHeadroom {
     pub ceiling: Option<i128>,
     pub exposure: i128,
     pub headroom: Option<i128>,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SettlementVolumeAggregate {
+    pub response_version: u32,
+    pub asset: Option<Address>,
+    pub buyer: Option<Address>,
+    pub seller: Option<Address>,
+    pub settled_sessions: u32,
+    pub volume: i128,
+    pub as_of_ledger: u32,
 }
 
 #[contracttype]
@@ -440,6 +470,20 @@ pub enum AdminRotationStatus {
     },
 }
 
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EventVersionNegotiation {
+    pub response_version: u32,
+    pub event_schema_version: u32,
+    pub min_supported_version: u32,
+    pub max_supported_version: u32,
+}
 
-
-
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TerminalReasonRecord {
+    pub session_id: BytesN<32>,
+    pub status: SessionStatus,
+    pub finalized_ledger: Option<u32>,
+    pub reason_code: u32,
+}
