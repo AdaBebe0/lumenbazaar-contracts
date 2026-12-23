@@ -781,3 +781,4 @@ export * from "./clientValidation.js";
 export * from "./versionNegotiation.js";
 export * from "./addressCanonicalization.js";
 export * from "./integerBounds.js";
+export * from "./specSemanticHash.js";

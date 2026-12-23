@@ -5,14 +5,31 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertErrorMapMatchesFixture } from "./lib/contract-error-map.mjs";
 import { generateBindingApiReference, loadBindingApiInputs } from "./lib/binding-api-reference.mjs";
+import {
+  computeSpecSemanticHash,
+  renderSpecSemanticHashModule,
+  verifyBindingSemanticHash,
+} from "./lib/spec-semantic-hash.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const skipBuild = process.argv.includes("--skip-build");
+const metadataOnly = process.argv.includes("--metadata-only");
+const verifyOnly = process.argv.includes("--verify");
+const specPath = join(repoRoot, "artifacts", "spec", "upto-session.json");
 const wasm = join(repoRoot, "target", "wasm32v1-none", "release", "upto_session.wasm");
 const outputDir = join(repoRoot, "bindings", "upto-session");
 const packageLockPath = join(outputDir, "package-lock.json");
 const packageLock = existsSync(packageLockPath) ? readFileSync(packageLockPath, "utf8") : null;
 const errorTemplate = join(repoRoot, "scripts", "templates", "contractErrors.ts");
+
+if (verifyOnly) {
+  verifyBindingSemanticHash({
+    specPath,
+    packageJsonPath: join(outputDir, "package.json"),
+    specHashModulePath: join(outputDir, "src", "specSemanticHash.ts"),
+  });
+  process.exit(0);
+}
 
 // Fail before touching the output if the typed error map has drifted from the
 // frozen interface fixture.
@@ -21,36 +38,38 @@ assertErrorMapMatchesFixture(
   join(repoRoot, "artifacts", "interface", "upto-session-v3.json"),
 );
 
-if (!skipBuild) {
+if (!skipBuild && !metadataOnly) {
   execFileSync("stellar", ["contract", "build", "--locked"], {
     cwd: repoRoot,
     stdio: "inherit",
   });
 }
 
-const tempParent = mkdtempSync(join(tmpdir(), "bindings-"));
-const tempDir = join(tempParent, "upto-session");
-try {
-  execFileSync(
-    "stellar",
-    [
-      "contract",
-      "bindings",
-      "typescript",
-      "--wasm",
-      wasm,
-      "--output-dir",
-      tempDir,
-      "--overwrite",
-    ],
-    {
-      cwd: repoRoot,
-      stdio: "inherit",
-    },
-  );
-  cpSync(tempDir, outputDir, { recursive: true, force: true });
-} finally {
-  rmSync(tempParent, { recursive: true, force: true });
+if (!metadataOnly) {
+  const tempParent = mkdtempSync(join(tmpdir(), "bindings-"));
+  const tempDir = join(tempParent, "upto-session");
+  try {
+    execFileSync(
+      "stellar",
+      [
+        "contract",
+        "bindings",
+        "typescript",
+        "--wasm",
+        wasm,
+        "--output-dir",
+        tempDir,
+        "--overwrite",
+      ],
+      {
+        cwd: repoRoot,
+        stdio: "inherit",
+      },
+    );
+    cpSync(tempDir, outputDir, { recursive: true, force: true });
+  } finally {
+    rmSync(tempParent, { recursive: true, force: true });
+  }
 }
 
 copyFileSync(
@@ -140,24 +159,43 @@ for (const helperExport of [
     canonicalBinding = `${canonicalBinding.trimEnd()}\n${helperExport}\n`;
   }
 }
+const specSemanticHash = computeSpecSemanticHash(JSON.parse(readFileSync(specPath, "utf8")));
+const specHashModulePath = join(outputDir, "src", "specSemanticHash.ts");
+writeFileSync(specHashModulePath, renderSpecSemanticHashModule(specSemanticHash), "utf8");
+const specHashExport = 'export * from "./specSemanticHash.js";';
+if (!canonicalBinding.includes(specHashExport)) {
+  canonicalBinding = `${canonicalBinding.trimEnd()}\n${specHashExport}\n`;
+}
 writeFileSync(bindingPath, canonicalBinding, "utf8");
 
 // The CLI rewrites README.md with generic boilerplate; replace it with the
 // deterministic LumenBazaar API reference generated from the frozen spec and
 // compatibility fixtures.
-const readmePath = join(outputDir, "README.md");
-writeFileSync(
-  readmePath,
-  generateBindingApiReference(loadBindingApiInputs(repoRoot)),
-  "utf8",
-);
+if (!metadataOnly) {
+  const readmePath = join(outputDir, "README.md");
+  writeFileSync(
+    readmePath,
+    generateBindingApiReference(loadBindingApiInputs(repoRoot)),
+    "utf8",
+  );
+}
 
 const packagePath = join(outputDir, "package.json");
 const packageJson = JSON.parse(readFileSync(packagePath, "utf8"));
 packageJson.version = "3.0.0";
 packageJson.dependencies["@stellar/stellar-sdk"] = "17.2.1";
 packageJson.scripts.prepack = "node ../../scripts/generate-binding-attestation.mjs && node ../../scripts/verify-binding-attestation.mjs";
+packageJson.lumenbazaar = {
+  ...(packageJson.lumenbazaar ?? {}),
+  specSemanticHash,
+};
 writeFileSync(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`, "utf8");
+
+verifyBindingSemanticHash({
+  specPath,
+  packageJsonPath: packagePath,
+  specHashModulePath,
+});
 
 if (packageLock !== null) {
   writeFileSync(packageLockPath, packageLock, "utf8");

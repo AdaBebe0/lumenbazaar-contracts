@@ -182,3 +182,14 @@ Native estimates are deterministic for the pinned SDK but they are **not** a dep
 they measure local host execution, not RPC simulation or live ledger rent on the target network.
 Use them for regression tracking, and run RPC simulation before production fee budgeting. The
 scheduled native/RPC differential in `docs/native-rpc-differential.md` is the complementary check.
+
+## Content-Addressed Release Artifact Index
+
+`node scripts/generate-release-index.mjs` writes a deterministic, digest-addressed
+index (`artifacts/audit-readiness/release-index.json`) covering every required
+release role (`wasm`, `spec`, `bindings`, `manifest`, `provenance`, and
+`security-evidence`) with `algorithm`, `digest` (SHA-256), `size`, `mediaType`,
+and repository-relative `path`. `node scripts/check-release-index.mjs` verifies
+deterministic sorting, required role completeness, absence of mutable URLs as sole
+identity, and exact byte-for-byte SHA-256 + size integrity before publishing or
+consuming a release.
