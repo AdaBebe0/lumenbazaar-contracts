@@ -4,11 +4,11 @@
   "files": [
     {
       "path": "contracts/upto-session/src/lib.rs",
-      "sha256": "0bdf47d6508a5e23f1df70a2b9d5abb56f02328c5c52c2ae351f45d4aad031b6"
+      "sha256": "ac0fc04d5c7ad0fbf6d55b2d5cf3be2d1ecea9b320dce173d43ce49d7d5cfcd9"
     },
     {
       "path": "contracts/upto-session/src/types.rs",
-      "sha256": "190e49a526943820f5d8b2ffcf7d9b394b6f699d392285052b655746a7c9125c"
+      "sha256": "45c5151b167fbf84a17204bc02d4107448a7411937a8e1a72fbc1d0204a829d5"
     },
     {
       "path": "contracts/upto-session/src/errors.rs",
@@ -24,7 +24,7 @@
     },
     {
       "path": "bindings/upto-session/src/index.ts",
-      "sha256": "5702dfd0788dbbeb843fdb1dbc376c4ca5c60985758fdec0503fa2179d8a456f"
+      "sha256": "d2304b5a0f7cd13854f4d93bb03bfd2d0beab47c6f4cb2ca7ab6e8c6ff99499d"
     },
     {
       "path": "bindings/upto-session/package.json",
