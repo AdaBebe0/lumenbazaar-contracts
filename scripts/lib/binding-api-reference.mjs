@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { bindingEntryPointDocs } from "./binding-export-matrix.mjs";
 import { join } from "node:path";
 
 /**
@@ -817,6 +818,7 @@ export function generateBindingApiReference({
   lines.push("| `decodeSessionStatus(status)` / `matchSessionStatus(status, handlers)` | `src/sessionStatus.ts` | Exhaustive `SessionStatus` decoding; throws `SessionStatusDecodeError` (`malformed`, `unknown_status`). |");
   lines.push("| `hasBindingSourceLicense(source)` / `assertBindingSourceLicense(source)` | `src/sourceLicense.ts` | Checks the SPDX header stamped on generated sources; `scripts/check-binding-license.mjs` enforces it in CI. |");
   lines.push("");
+  lines.push(...bindingEntryPointDocs());
   lines.push(evidenceReadme.trimEnd());
   lines.push("");
 
