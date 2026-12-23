@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 import { Buffer } from "buffer";
 import { Address } from "@stellar/stellar-sdk";
 import {
@@ -24,6 +25,9 @@ import type {
 export * from "@stellar/stellar-sdk";
 export * as contract from "@stellar/stellar-sdk/contract";
 export * as rpc from "@stellar/stellar-sdk/rpc";
+export * from "./eventResume.js";
+export * from "./rpcErrors.js";
+export * from "./authorizationSerialization.js";
 
 if (typeof window !== "undefined") {
   //@ts-ignore Buffer exists
@@ -777,3 +781,11 @@ export * from "./simulation.js";
 export * from "./clientValidation.js";
 export * from "./rpcPagination.js";
 export * from "./retryAfter.js";
+export * from "./contractEvents.js";
+export * from "./sessionStatus.js";
+export * from "./sourceLicense.js";
+export * from "./exportMatrix.js";
+export * from "./versionNegotiation.js";
+export * from "./addressCanonicalization.js";
+export * from "./integerBounds.js";
+export * from "./specSemanticHash.js";

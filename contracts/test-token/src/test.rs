@@ -537,3 +537,238 @@ fn supply_is_conserved_across_seeded_operation_sequences() {
         }
     }
 }
+
+#[test]
+fn decimal_mutation_is_rejected_for_every_value_and_on_repeat() {
+    let env = Env::default();
+    let contract_id = env.register(TestTokenContract, ());
+    let client = TestTokenContractClient::new(&env, &contract_id);
+
+    // No initialization and no mocked authorization: rejection is unconditional.
+    for requested in [0, 6, TEST_TOKEN_DECIMALS, 8, 38, 39, u32::MAX] {
+        for _ in 0..2 {
+            assert_eq!(
+                client.try_set_decimals(&requested),
+                Err(Ok(TokenError::InvalidAmount.into()))
+            );
+            assert!(env.events().all().events().is_empty());
+            assert!(env.auths().is_empty());
+        }
+        assert_eq!(client.decimals(), TEST_TOKEN_DECIMALS);
+    }
+}
+
+#[test]
+fn rejected_decimal_mutation_preserves_supply_and_transfers() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register(TestTokenContract, ());
+    let client = TestTokenContractClient::new(&env, &contract_id);
+    let admin = Address::generate(&env);
+    let buyer = Address::generate(&env);
+    let seller = Address::generate(&env);
+
+    client.initialize_with_ceiling(&admin, &1_000);
+    client.mint(&buyer, &100);
+
+    assert_eq!(
+        client.try_set_decimals(&18),
+        Err(Ok(TokenError::InvalidAmount.into()))
+    );
+
+    assert_eq!(client.total_supply(), 100);
+    assert_eq!(client.mint_ceiling(), 1_000);
+    assert_eq!(client.balance(&buyer), 100);
+    client.transfer(&buyer, &seller, &40);
+    assert_eq!(client.balance(&buyer), 60);
+    assert_eq!(client.balance(&seller), 40);
+}
+
+#[cfg(feature = "testutils")]
+#[test]
+fn decimal_variants_reject_mutation_and_reinitialization() {
+    use crate::decimal_matrix::{
+        DecimalVariantTokenContract, DecimalVariantTokenContractClient, MatrixTokenError,
+        DECIMAL_MATRIX, MAX_TOKEN_DECIMALS,
+    };
+
+    let env = Env::default();
+    env.mock_all_auths();
+    let admin = Address::generate(&env);
+    let holder = Address::generate(&env);
+
+    let id = env.register(DecimalVariantTokenContract, ());
+    let client = DecimalVariantTokenContractClient::new(&env, &id);
+    assert_eq!(
+        client.try_initialize(&admin, &(MAX_TOKEN_DECIMALS + 1)),
+        Err(Ok(MatrixTokenError::InvalidAmount))
+    );
+
+    for &(_, decimals) in DECIMAL_MATRIX {
+        let id = env.register(DecimalVariantTokenContract, ());
+        let client = DecimalVariantTokenContractClient::new(&env, &id);
+        client.initialize(&admin, &decimals);
+        client.mint(&holder, &5);
+
+        for requested in [decimals, MAX_TOKEN_DECIMALS - decimals, u32::MAX] {
+            assert_eq!(
+                client.try_set_decimals(&requested),
+                Err(Ok(MatrixTokenError::DecimalsImmutable))
+            );
+            assert_eq!(
+                client.try_initialize(&admin, &requested),
+                Err(Ok(MatrixTokenError::AlreadyInitialized))
+            );
+        }
+        assert_eq!(client.decimals(), decimals);
+        assert_eq!(client.balance(&holder), 5);
+    }
+}
+
+fn revocation_fixture() -> (Env, Address, TestTokenContractClient<'static>, Address) {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register(TestTokenContract, ());
+    let client = TestTokenContractClient::new(&env, &contract_id);
+    let admin = Address::generate(&env);
+    client.initialize_with_ceiling(&admin, &1_000);
+    (env, contract_id, client, admin)
+}
+
+fn event_count(env: &Env, contract_id: &Address) -> usize {
+    env.events()
+        .all()
+        .filter_by_contract(contract_id)
+        .events()
+        .len()
+}
+
+#[test]
+fn accounts_are_authorized_by_default() {
+    let (env, _id, client, _admin) = revocation_fixture();
+    assert!(client.is_authorized(&Address::generate(&env)));
+}
+
+#[test]
+fn revoked_account_cannot_send_receive_or_be_minted_to() {
+    let (env, _id, client, _admin) = revocation_fixture();
+    let holder = Address::generate(&env);
+    let peer = Address::generate(&env);
+    client.mint(&holder, &100);
+    client.mint(&peer, &50);
+
+    assert!(client.revoke_authorization(&holder));
+    assert!(!client.is_authorized(&holder));
+
+    assert_eq!(
+        client.try_transfer(&holder, &peer, &10),
+        Err(Ok(TokenError::AccountNotAuthorized))
+    );
+    assert_eq!(
+        client.try_transfer(&peer, &holder, &10),
+        Err(Ok(TokenError::AccountNotAuthorized))
+    );
+    assert_eq!(
+        client.try_mint(&holder, &10),
+        Err(Ok(TokenError::AccountNotAuthorized))
+    );
+
+    // Rejected operations leave balances and supply untouched.
+    assert_eq!(client.balance(&holder), 100);
+    assert_eq!(client.balance(&peer), 50);
+    assert_eq!(client.total_supply(), 150);
+
+    // Unrelated accounts keep working.
+    let other = Address::generate(&env);
+    client.transfer(&peer, &other, &25);
+    assert_eq!(client.balance(&other), 25);
+}
+
+#[test]
+fn revocation_does_not_move_balances_or_supply() {
+    let (env, _id, client, _admin) = revocation_fixture();
+    let holder = Address::generate(&env);
+    client.mint(&holder, &300);
+
+    client.revoke_authorization(&holder);
+    assert_eq!(client.balance(&holder), 300);
+    assert_eq!(client.total_supply(), 300);
+}
+
+#[test]
+fn restore_reenables_transfers_and_mints() {
+    let (env, _id, client, _admin) = revocation_fixture();
+    let holder = Address::generate(&env);
+    let peer = Address::generate(&env);
+    client.mint(&holder, &100);
+
+    client.revoke_authorization(&holder);
+    assert!(client.restore_authorization(&holder));
+    assert!(client.is_authorized(&holder));
+
+    client.transfer(&holder, &peer, &40);
+    client.mint(&holder, &5);
+    assert_eq!(client.balance(&holder), 65);
+    assert_eq!(client.balance(&peer), 40);
+    assert_eq!(client.total_supply(), 105);
+}
+
+#[test]
+fn repeated_revoke_and_restore_are_deterministic_noops() {
+    let (env, id, client, _admin) = revocation_fixture();
+    let holder = Address::generate(&env);
+
+    assert!(client.revoke_authorization(&holder));
+    assert!(!client.revoke_authorization(&holder));
+    assert!(!client.is_authorized(&holder));
+
+    assert!(client.restore_authorization(&holder));
+    assert!(!client.restore_authorization(&holder));
+    assert!(client.is_authorized(&holder));
+
+    // Restoring a never-revoked account is a no-op that does not authorize anything new.
+    let fresh = Address::generate(&env);
+    assert!(!client.restore_authorization(&fresh));
+    assert!(client.is_authorized(&fresh));
+
+    // A state change emits exactly one event; a repeated call emits none.
+    client.revoke_authorization(&fresh);
+    assert_eq!(event_count(&env, &id), 1);
+    client.revoke_authorization(&fresh);
+    assert_eq!(event_count(&env, &id), 0);
+}
+
+#[test]
+fn revoke_and_restore_require_admin_auth() {
+    // No mocked auth: the stored admin must authorize every call.
+    let env = Env::default();
+    let contract_id = env.register(TestTokenContract, ());
+    let client = TestTokenContractClient::new(&env, &contract_id);
+    let admin = Address::generate(&env);
+    let account = Address::generate(&env);
+    env.as_contract(&contract_id, || {
+        env.storage().instance().set(&DataKey::Admin, &admin);
+    });
+
+    assert!(client.try_revoke_authorization(&account).is_err());
+    assert!(client.try_restore_authorization(&account).is_err());
+    assert!(client.is_authorized(&account));
+}
+
+#[test]
+fn revoke_before_initialization_fails_closed() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register(TestTokenContract, ());
+    let client = TestTokenContractClient::new(&env, &contract_id);
+    let account = Address::generate(&env);
+
+    assert_eq!(
+        client.try_revoke_authorization(&account),
+        Err(Ok(TokenError::NotInitialized))
+    );
+    assert_eq!(
+        client.try_restore_authorization(&account),
+        Err(Ok(TokenError::NotInitialized))
+    );
+}

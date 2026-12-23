@@ -7,6 +7,8 @@ It implements only the helper surface needed for local tests:
 
 - one-time admin initialization
 - admin-only minting
+- admin-only authorization revocation and restoration (`revoke_authorization`,
+  `restore_authorization`, `is_authorized`), enforced on transfers and mints
 - holder-authorized transfers
 - balance inspection
 - static token metadata
@@ -40,6 +42,19 @@ and boundary `mint` and `transfer` calls, so failures replay from the seed and
 step in the assertion message. These properties describe the utility token only
 and are not assumptions about production assets.
 
+## Fixed decimals
+
+The token always reports 7 decimals. `set_decimals` rejects every value,
+including 7, with `TokenError::InvalidAmount` (3). The existing code is reused
+to keep the WASM within its size budget. The call needs no
+authorization and changes no balance, supply, ceiling or event, so repeating it
+gives the same result. The `testutils` decimal variants reject it the same way
+with `MatrixTokenError::DecimalsImmutable` (6) and cannot be reinitialized with
+another precision.
+
+This is a utility-only guard for synthetic test assets. It says nothing about
+how a production SEP-41 asset behaves, and `upto-session` does not depend on it.
+
 Production `upto-session` deployments should use the Stellar Asset Contract for
 the configured SEP-41 asset. The token's symbol is LBT; it is a custom
 test-only token and is not USDC. `scripts/check-test-token-guard.mjs` rejects
@@ -53,3 +68,7 @@ The opt-in `testutils` feature also exports an adversarial token harness with
 failed-transfer, false-balance, partial-transfer, and nested-callback modes. It
 is compiled only for host-side security tests and is not present in the default
 test-token WASM build.
+
+## Authorization revocation (utility-only)
+
+`revoke_authorization(account)` and `restore_authorization(account)` require the admin and flip a per-account flag, similar to a Stellar Asset Contract authorization flag, for synthetic test assets only. A revoked account cannot send, receive or be minted to (`AccountNotAuthorized`, 7); balances and total supply are never modified by revoking or restoring. Both calls return `true` when the state changed and `false` as a deterministic no-op when it already matched, emitting `AuthorizationRevoked` or `AuthorizationRestored` only on a change. This is not a production compliance control, and the token remains utility-only and must not be deployed to production networks.

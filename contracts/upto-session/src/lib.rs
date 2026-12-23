@@ -21,6 +21,8 @@ pub use types::{
     SessionIndexAuditResult, SessionIndexMismatch, SessionRecoverability, SessionStateCounts,
     SessionStatus, SessionStatusResponse, SettlementPreview, SettlementRejectionReason,
     SolvencyAssetState, SolvencyStatus, TerminalEvidence, TerminalEvidenceDigest,
+    SessionPage, SessionAgeDistribution, SettlementVolumeAggregate,
+    EventVersionNegotiation, TerminalReasonRecord,
 };
 
 use soroban_sdk::{contract, contractimpl, token, Address, BytesN, Env, Vec};
@@ -796,15 +798,9 @@ impl UptoSessionContract {
             Some(rotation) => {
                 let current_ledger = env.ledger().sequence();
                 if current_ledger >= rotation.expires_at_ledger {
-                    Ok(AdminRotationStatus::Expired {
-                        pending_admin: rotation.pending_admin,
-                        expires_at_ledger: rotation.expires_at_ledger,
-                    })
+                    Ok(AdminRotationStatus::Expired(rotation))
                 } else {
-                    Ok(AdminRotationStatus::Active {
-                        pending_admin: rotation.pending_admin,
-                        expires_at_ledger: rotation.expires_at_ledger,
-                    })
+                    Ok(AdminRotationStatus::Active(rotation))
                 }
             }
         }
@@ -1051,6 +1047,7 @@ impl UptoSessionContract {
             &session.resource_hash,
             &session_id,
         )?;
+        storage::write_session_index(&env, sequence, &session_id);
         storage::write_idempotency_key(&env, &buyer, &idempotency_key, &session_id);
         events::publish_session_created(&env, &session);
 
@@ -1193,8 +1190,7 @@ impl UptoSessionContract {
             validation::SUPPORTED_USAGE_SCHEME_VERSION,
             validation::SUPPORTED_USAGE_SCHEME_VERSION,
         )?;
-        validation::validate_settlement_amount(&env, &session, actual_amount)?;
-        validation::validate_usage_hash(&env, &usage_hash)?;
+        validation::validate_usage_receipt(&env, &session, actual_amount, &usage_hash)?;
         session.seller.require_auth();
         let escrowed_amount = session.escrowed_amount;
         let contract = env.current_contract_address();
@@ -1880,7 +1876,7 @@ impl UptoSessionContract {
         storage::read_session(&env, &session_id).ok_or(ContractError::SessionNotFound)
     }
 
-    pub fn get_immutable_session_terms_digest(
+    pub fn get_session_terms_digest(
         env: Env,
         session_id: BytesN<32>,
     ) -> Result<BytesN<32>, ContractError> {
@@ -1945,6 +1941,241 @@ impl UptoSessionContract {
         }
 
         Ok(results)
+    }
+
+    /// Returns a bounded, cursor-stable page over the append-only session index.
+    pub fn get_sessions_page(
+        env: Env,
+        cursor: u64,
+        limit: u32,
+    ) -> Result<SessionPage, ContractError> {
+        if limit == 0 || limit > MAX_SESSION_QUERY_BATCH_SIZE {
+            return Err(ContractError::InvalidBatchSize);
+        }
+        let next_sequence = storage::read_next_session_sequence(&env);
+        let mut sessions = Vec::new(&env);
+        let mut sequence = cursor;
+        while sequence < next_sequence && sessions.len() < limit {
+            if let Some(session_id) = storage::read_session_index(&env, sequence) {
+                if let Some(session) = storage::read_session(&env, &session_id) {
+                    sessions.push_back(session);
+                }
+            }
+            sequence = sequence.saturating_add(1);
+        }
+        Ok(SessionPage {
+            response_version: 1,
+            sessions,
+            next_cursor: sequence,
+            complete: sequence >= next_sequence,
+        })
+    }
+
+    pub fn get_expired_session_count(env: Env, asset: Address) -> Result<u32, ContractError> {
+        if !storage::is_supported_asset(&env, &asset) {
+            return Err(ContractError::UnsupportedAsset);
+        }
+        let now = env.ledger().sequence();
+        let mut count = 0u32;
+        let total = storage::read_next_session_sequence(&env);
+        for sequence in 0..total {
+            if let Some(id) = storage::read_session_index(&env, sequence) {
+                if let Some(session) = storage::read_session(&env, &id) {
+                    if session.asset == asset
+                        && session.status == SessionStatus::Open
+                        && session.expires_at_ledger <= now
+                    {
+                        count = count.saturating_add(1);
+                    }
+                }
+            }
+        }
+        Ok(count)
+    }
+
+    pub fn get_open_session_age_buckets(
+        env: Env,
+        asset: Address,
+        bucket_size: u32,
+        bucket_count: u32,
+    ) -> Result<SessionAgeDistribution, ContractError> {
+        if bucket_size == 0 || bucket_count == 0 || bucket_count > 16 {
+            return Err(ContractError::InvalidBatchSize);
+        }
+        if !storage::is_supported_asset(&env, &asset) {
+            return Err(ContractError::UnsupportedAsset);
+        }
+        let now = env.ledger().sequence();
+        let mut buckets = Vec::new(&env);
+        for _ in 0..bucket_count {
+            buckets.push_back(0u32);
+        }
+        let mut open_count = 0u32;
+        let total = storage::read_next_session_sequence(&env);
+        for sequence in 0..total {
+            if let Some(id) = storage::read_session_index(&env, sequence) {
+                if let Some(session) = storage::read_session(&env, &id) {
+                    if session.asset == asset && session.status == SessionStatus::Open {
+                        open_count = open_count.saturating_add(1);
+                        let age = now.saturating_sub(session.creation_ledger);
+                        let bucket = (age / bucket_size).min(bucket_count - 1);
+                        let current = buckets.get(bucket).unwrap_or(0);
+                        buckets.set(bucket, current.saturating_add(1));
+                    }
+                }
+            }
+        }
+        Ok(SessionAgeDistribution {
+            response_version: 1,
+            open_count,
+            buckets,
+            as_of_ledger: now,
+        })
+    }
+
+    pub fn get_asset_settlement_volume(
+        env: Env,
+        asset: Address,
+    ) -> Result<SettlementVolumeAggregate, ContractError> {
+        if !storage::is_supported_asset(&env, &asset) {
+            return Err(ContractError::UnsupportedAsset);
+        }
+        let mut volume = 0i128;
+        let mut settled_sessions = 0u32;
+        let total = storage::read_next_session_sequence(&env);
+        for sequence in 0..total {
+            if let Some(id) = storage::read_session_index(&env, sequence) {
+                if let Some(session) = storage::read_session(&env, &id) {
+                    if session.asset == asset && session.status == SessionStatus::Settled {
+                        volume = volume.saturating_add(session.settled_amount);
+                        settled_sessions = settled_sessions.saturating_add(1);
+                    }
+                }
+            }
+        }
+        Ok(SettlementVolumeAggregate {
+            response_version: 1,
+            asset: Some(asset),
+            buyer: None,
+            seller: None,
+            settled_sessions,
+            volume,
+            as_of_ledger: env.ledger().sequence(),
+        })
+    }
+
+    pub fn get_buyer_settlement_volume(
+        env: Env,
+        buyer: Address,
+    ) -> SettlementVolumeAggregate {
+        let mut volume = 0i128;
+        let mut settled_sessions = 0u32;
+        let total = storage::read_next_session_sequence(&env);
+        for sequence in 0..total {
+            if let Some(id) = storage::read_session_index(&env, sequence) {
+                if let Some(session) = storage::read_session(&env, &id) {
+                    if session.buyer == buyer && session.status == SessionStatus::Settled {
+                        volume = volume.saturating_add(session.settled_amount);
+                        settled_sessions = settled_sessions.saturating_add(1);
+                    }
+                }
+            }
+        }
+        SettlementVolumeAggregate {
+            response_version: 1,
+            asset: None,
+            buyer: Some(buyer),
+            seller: None,
+            settled_sessions,
+            volume,
+            as_of_ledger: env.ledger().sequence(),
+        }
+    }
+
+    pub fn get_seller_settlement_volume(
+        env: Env,
+        seller: Address,
+    ) -> SettlementVolumeAggregate {
+        let mut volume = 0i128;
+        let mut settled_sessions = 0u32;
+        let total = storage::read_next_session_sequence(&env);
+        for sequence in 0..total {
+            if let Some(id) = storage::read_session_index(&env, sequence) {
+                if let Some(session) = storage::read_session(&env, &id) {
+                    if session.seller == seller && session.status == SessionStatus::Settled {
+                        volume = volume.saturating_add(session.settled_amount);
+                        settled_sessions = settled_sessions.saturating_add(1);
+                    }
+                }
+            }
+        }
+        SettlementVolumeAggregate {
+            response_version: 1,
+            asset: None,
+            buyer: None,
+            seller: Some(seller),
+            settled_sessions,
+            volume,
+            as_of_ledger: env.ledger().sequence(),
+        }
+    }
+
+    pub fn get_session_terminal_reason(
+        env: Env,
+        session_id: BytesN<32>,
+    ) -> Result<TerminalReasonRecord, ContractError> {
+        let session = storage::read_session(&env, &session_id).ok_or(ContractError::SessionNotFound)?;
+        let reason_code = match session.status {
+            SessionStatus::Settled => 1,
+            SessionStatus::Cancelled => 2,
+            SessionStatus::Expired => 3,
+            SessionStatus::Rejected => 4,
+            SessionStatus::Open => 0,
+        };
+        Ok(TerminalReasonRecord {
+            session_id,
+            status: session.status,
+            finalized_ledger: session.finalized_ledger,
+            reason_code,
+        })
+    }
+
+    pub fn get_event_version_negotiation(_env: Env) -> EventVersionNegotiation {
+        EventVersionNegotiation {
+            response_version: 1,
+            event_schema_version: RECEIPT_SCHEMA_VERSION,
+            min_supported_version: 1,
+            max_supported_version: RECEIPT_SCHEMA_VERSION,
+        }
+    }
+
+    pub fn get_resource_hash_length_policy(_env: Env) -> (u32, u32) {
+        (validation::RESOURCE_HASH_LENGTH, validation::RESOURCE_HASH_LENGTH)
+    }
+
+    pub fn check_commitment_collision(
+        env: Env,
+        buyer: Address,
+        seller: Address,
+        asset: Address,
+        max_amount: i128,
+        expires_at_ledger: u32,
+        resource_hash: BytesN<32>,
+        idempotency_key: BytesN<32>,
+    ) -> Result<bool, ContractError> {
+        let Some(existing_id) = storage::read_idempotency_key(&env, &buyer, &idempotency_key) else {
+            return Ok(false);
+        };
+        let session = storage::read_session(&env, &existing_id).ok_or(ContractError::SessionNotFound)?;
+        if session.seller != seller
+            || session.asset != asset
+            || session.max_amount != max_amount
+            || session.expires_at_ledger != expires_at_ledger
+            || session.resource_hash != resource_hash
+        {
+            return Err(ContractError::IdempotencyConflict);
+        }
+        Ok(true)
     }
 
     pub fn get_session_status(
